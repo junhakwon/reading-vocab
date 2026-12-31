@@ -12,11 +12,15 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <style>
-:root{color-scheme:light dark;--bg:#fff;--ink:#17191c;--soft:#5d636b;--line:#dfe2e6;--field:#f2f4f6;--blue:#1d4f91;--on:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#16181b;--ink:#eceef0;--soft:#a0a7b0;--line:#30343a;--field:#22262b;--blue:#9cc3f5;--on:#10151c}}
+:root{color-scheme:light dark;--bg:#fff;--ink:#17191c;--soft:#5d636b;--line:#dfe2e6;--field:#f2f4f6;--blue:#1d4f91;--on:#fff;--desk:#e9eff6}
+@media(prefers-color-scheme:dark){:root{--bg:#16181b;--ink:#eceef0;--soft:#a0a7b0;--line:#30343a;--field:#22262b;--blue:#9cc3f5;--on:#10151c;--desk:#0e1013}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+html{background:var(--bg)}
+/* background.webp is drawn by tools/background.html. Faint behind the text on phones, full strength beside the page on wide screens. */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(background.webp) 76% 60%/cover;opacity:.1}
+@media(prefers-color-scheme:dark){body::before{filter:invert(1)}}
+body{margin:0;color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
 .wrap{max-width:640px;margin:auto;padding:0 max(20px,env(safe-area-inset-left))}
 header{position:sticky;top:0;z-index:1;background:var(--bg);padding:calc(env(safe-area-inset-top) + 20px) 0 12px;border-bottom:1px solid var(--line)}
 h1{font:600 24px/1.2 Georgia,serif;margin:0 0 12px}
@@ -45,6 +49,12 @@ li i{font-family:Georgia,serif;color:var(--soft);margin-right:4px}
 footer{color:var(--soft);font-size:14px;padding:28px 0 calc(env(safe-area-inset-bottom) + 28px)}
 footer button{font-size:15px;margin-right:16px}
 footer p{margin:4px 0}
+@media(max-width:759px){header{box-shadow:-60px 0 var(--bg),60px 0 var(--bg)}}
+@media(min-width:760px){
+  html{background:var(--desk)}
+  body::before{opacity:.8;background-position:50% 45%}
+  .wrap{max-width:720px;min-height:100vh;padding:0 40px;background:var(--bg);border:solid var(--line);border-width:0 1px}
+}
 </style>
 </head>
 <body>
