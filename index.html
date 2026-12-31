@@ -53,8 +53,10 @@ footer p{margin:4px 0}
 .gl body::before{display:none}
 /* the angel and the devil sit back to back with the page between them; the herald flies past when a word is saved */
 .fig{position:fixed;z-index:-1;pointer-events:none;height:auto}
-#angel,#devil{display:none;bottom:0;width:min(330px,(100vw - 720px)*.4)}
-#angel{right:calc(50% + 325px)}#devil{left:calc(50% + 325px)}
+#angel,#devil{display:none;bottom:0;width:min(430px,(100vw - 720px)*.47)}
+#angel{right:calc(50% + 330px)}#devil{left:calc(50% + 330px)}
+/* the battle breaks out of the frame, over the edge of the page */
+#seraph,#fiend{left:0;top:0;z-index:2}
 @media(min-width:1120px){#angel,#devil{display:block}}
 #herald{width:clamp(200px,24vw,380px);left:0;top:0}
 @media(prefers-color-scheme:dark){.fig{filter:brightness(.82)}}
