@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Reading Vocab</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Reading Vocab">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#16181b" media="(prefers-color-scheme:dark)">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#17191c;--soft:#5d636b;--line:#dfe2e6;--field:#f2f4f6;--blue:#1d4f91;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#16181b;--ink:#eceef0;--soft:#a0a7b0;--line:#30343a;--field:#22262b;--blue:#9cc3f5;--on:#10151c}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+.wrap{max-width:640px;margin:auto;padding:0 max(20px,env(safe-area-inset-left))}
+header{position:sticky;top:0;z-index:1;background:var(--bg);padding:calc(env(safe-area-inset-top) + 20px) 0 12px;border-bottom:1px solid var(--line)}
+h1{font:600 24px/1.2 Georgia,serif;margin:0 0 12px}
+form{display:flex;gap:8px;margin:0}
+input,textarea{font:inherit;color:inherit;background:var(--field);border:1px solid transparent;border-radius:8px;padding:10px 12px;width:100%;min-width:0}
+input::placeholder,textarea::placeholder{color:var(--soft);opacity:1}
+button{font:inherit;color:var(--blue);background:none;border:0;padding:0 4px;min-height:44px;cursor:pointer;touch-action:manipulation}
+.main{background:var(--blue);color:var(--on);border-radius:8px;padding:0 18px;font-weight:600;white-space:nowrap}
+.main:disabled{opacity:.6}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#msg:not(:empty){padding:10px 0 0;font-size:15px}
+#own{padding-top:10px}#own .main{margin-top:8px}
+h2{font-size:14px;font-weight:600;color:var(--soft);margin:28px 0 0;padding-bottom:6px;border-bottom:1px solid var(--line)}
+article{padding:14px 0 6px;border-bottom:1px solid var(--line)}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+h3{font:700 22px/1.3 Georgia,serif;margin:0;overflow-wrap:anywhere}
+time,.ipa,.times{color:var(--soft);font-size:15px}
+time{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ipa{margin:0}
+ol{margin:6px 0 0;padding:0;list-style:none}
+li{margin:4px 0;overflow-wrap:anywhere}
+li i{font-family:Georgia,serif;color:var(--soft);margin-right:4px}
+.times{margin:6px 0 0}
+.acts{margin-left:-4px;display:flex;gap:16px;font-size:15px;min-height:12px}
+.empty{color:var(--soft);padding:32px 0}
+footer{color:var(--soft);font-size:14px;padding:28px 0 calc(env(safe-area-inset-bottom) + 28px)}
+footer button{font-size:15px;margin-right:16px}
+footer p{margin:4px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Reading Vocab</h1>
+  <form id="f">
+    <input id="q" aria-label="Word to look up" placeholder="Type a word" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" maxlength="80">
+    <button class="main" id="go">Look up</button>
+  </form>
+  <div id="msg" role="status"></div>
+  <div id="own" hidden>
+    <textarea id="ownText" rows="2" aria-label="Your own definition" placeholder="Write your own definition"></textarea>
+    <button class="main" id="ownSave" type="button">Save word</button>
+  </div>
+</header>
+<main id="list"></main>
+<footer>
+  <button id="exp" type="button">Save a backup</button><button id="imp" type="button">Restore a backup</button>
+  <input id="file" type="file" accept=".json,application/json" hidden>
+  <p>Your words are stored only on this device.</p>
+  <p>Definitions from Wiktionary (CC BY-SA), via Free Dictionary API and Datamuse.</p>
+</footer>
+</div>
+<script>
+const KEY='readingvocab.v1', $=id=>document.getElementById(id);
+// entry: {word, ipa, defs:[[partOfSpeech, text]], at:[newest ms, ...older], pending?}
+let words=read(), open=new Set(), ownWord='';
+function valid(e){return e&&typeof e.word==='string'&&e.word&&Array.isArray(e.at)&&e.at.length&&e.at.every(Number.isFinite)&&Array.isArray(e.defs)&&e.defs.every(d=>Array.isArray(d)&&d.length===2&&d.every(x=>typeof x==='string'))}
+function read(){try{const a=JSON.parse(localStorage.getItem(KEY));return Array.isArray(a)?a.filter(valid):[]}catch{return[]}}
+function store(){
+  words.sort((a,b)=>b.at[0]-a.at[0]);
+  try{localStorage.setItem(KEY,JSON.stringify(words));return true}
+  catch{say('This device would not save the word. Its storage may be full or turned off.');return false}
+}
+const same=(a,b)=>a.toLowerCase()===b.toLowerCase();
+const clean=s=>s.normalize('NFC').replace(/[’]/g,"'").replace(/\s+/g,' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.]+$/gu,'').replace(/^([^.]+)\.$/,'$1');
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function say(text,label,fn){$('msg').textContent=text;if(label){const b=el('button','',label);b.type='button';b.onclick=fn;$('msg').append(' ',b)}}
+const day=t=>new Date(t).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+const clock=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+const short=t=>new Date(t).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+', '+clock(t);
+
+function render(){
+  const q=clean($('q').value).toLowerCase(), list=$('list'); list.textContent='';
+  const show=words.filter(w=>!q||w.word.toLowerCase().includes(q));
+  if(!show.length){list.append(el('p','empty',words.length?'Not in your saved words yet.':'Words you look up will be kept here, with the date and time.'));return}
+  let last='';
+  for(const w of show){
+    const d=day(w.at[0]); if(d!==last){list.append(el('h2','',d));last=d}
+    const a=el('article'),top=el('div','top'),isOpen=open.has(w.word);
+    const tm=el('time','',clock(w.at[0])); tm.dateTime=new Date(w.at[0]).toISOString();
+    top.append(el('h3','',w.word),tm); a.append(top);
+    if(w.ipa)a.append(el('p','ipa',w.ipa));
+    const ol=el('ol');
+    if(w.pending)ol.append(el('li','times','Definition will be added when you are back online.'));
+    for(const [p,t] of isOpen?w.defs:w.defs.slice(0,2)){const li=el('li');if(p)li.append(el('i','',p),' ');li.append(t);ol.append(li)}
+    a.append(ol);
+    if(w.at.length>1)a.append(el('p','times',isOpen?'Looked up: '+w.at.map(short).join(' · '):'Looked up '+w.at.length+' times'));
+    const acts=el('div','acts');
+    if(w.defs.length>2||w.at.length>1){const b=el('button','',isOpen?'Show less':'Show more');b.setAttribute('aria-expanded',isOpen);b.setAttribute('aria-label',b.textContent+' about '+w.word);b.onclick=()=>{isOpen?open.delete(w.word):open.add(w.word);render();[...document.querySelectorAll('[aria-expanded]')].find(x=>x.getAttribute('aria-label').endsWith(' about '+w.word))?.focus()};acts.append(b)}
+    const x=el('button','','Delete');x.setAttribute('aria-label','Delete '+w.word);
+    x.onclick=()=>{words=read().filter(e=>e.word!==w.word);if(!store())return;render();say('Deleted “'+w.word+'”.','Undo',()=>{words=read();if(!words.some(e=>same(e.word,w.word)))words.push(w);if(store()){say('');render()}})};
+    acts.append(x);a.append(acts);list.append(a);
+  }
+}
+
+async function get(url){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),9000);
+  try{const r=await fetch(url,{signal:c.signal});if(r.status===404)return[];if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}
+}
+const fromFree=j=>{const defs=[];let ipa='';for(const e of j){ipa=ipa||[e.phonetic,...(e.phonetics||[]).map(p=>p.text)].find(t=>t&&!/^.?-|-.?$/.test(t))||'';for(const m of e.meanings||[])for(const d of m.definitions||[])defs.push([m.partOfSpeech||'',d.definition])}return{word:j[0]?.word,ipa,defs}};
+const POS={n:'noun',v:'verb',adj:'adjective',adv:'adverb',u:''};
+const fromMuse=j=>{const e=j[0]||{};return{word:e.word,ipa:'',defs:(e.defs||[]).map(s=>{const i=s.indexOf('\t');return[POS[s.slice(0,i)]??'',s.slice(i+1).trim()]})}};
+const freeURL=w=>'https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(w);
+// Free Dictionary has the fuller entries. Datamuse corrects misspellings and knows which part of speech is usual.
+// Datamuse omits inflected verbs ("ran"), so its order is used only when it covers every part of speech.
+async function define(w){
+  const [f,m]=await Promise.allSettled([get(freeURL(w)),get('https://api.datamuse.com/words?md=d&max=1&sp='+encodeURIComponent(w.replace(/[*?]/g,'')))]);
+  const muse=m.status==='fulfilled'?fromMuse(m.value):null;
+  let r=f.status==='fulfilled'?fromFree(f.value):null;
+  if(!r?.defs.length&&muse?.word&&!same(muse.word,w)){try{r=fromFree(await get(freeURL(muse.word)))}catch{}}
+  if(!r?.defs.length)r=muse;
+  if(!r?.defs.length){if(f.status==='rejected'||m.status==='rejected')throw Error('offline');return null}
+  if(muse&&same(muse.word||'',r.word)){const o=[...new Set(muse.defs.map(d=>d[0]))],rank=p=>o.indexOf(p);if(r.defs.every(d=>o.includes(d[0])))r.defs.sort((a,b)=>rank(a[0])-rank(b[0]))}
+  // one sense from each part of speech first, then the rest
+  const seen=new Set(),first=[],rest=[];for(const d of r.defs){seen.has(d[0])?rest.push(d):(seen.add(d[0]),first.push(d))}
+  r.defs=[...first,...rest].slice(0,10);return r;
+}
+function keep(e){
+  words=read();const old=words.find(x=>same(x.word,e.word)),at=Date.now();
+  if(old){old.at.unshift(at);if(e.defs.length){old.defs=e.defs;old.ipa=e.ipa;delete old.pending}}
+  else words.push({...e,at:[at]});
+  const ok=store();if(!ok)words=read();return ok&&{old};
+}
+function done(){$('q').value='';$('own').hidden=true;$('ownText').value='';$('q').blur();render();scrollTo(0,0)}
+
+$('f').onsubmit=async ev=>{
+  ev.preventDefault();const typed=clean($('q').value);if(!typed||$('go').disabled)return;
+  $('own').hidden=true;$('go').disabled=true;$('q').readOnly=true;say('Looking up “'+typed+'”…');
+  try{
+    const r=await define(typed);
+    if(!r){ownWord=typed;$('own').hidden=false;say('No definition found for “'+typed+'”. Check the spelling, or save it with your own.');return}
+    const s=keep(r);if(!s)return;
+    say(same(r.word,typed)?(s.old?'You looked this up before, on '+short(s.old.at[1])+'.':'Saved.'):'Saved “'+r.word+'”, the closest match for “'+typed+'”.');done();
+  }catch{
+    if(keep({word:typed,ipa:'',defs:[],pending:true})){say('Could not reach the dictionary. The word is saved, and its definition will be added later.');done()}
+  }finally{$('go').disabled=false;$('q').readOnly=false}
+};
+$('ownSave').onclick=()=>{const t=$('ownText').value.trim();if(!t){$('ownText').focus();return}if(keep({word:ownWord,ipa:'',defs:[['',t]]})){say('Saved.');done()}};
+$('q').oninput=()=>{$('own').hidden=true;say('');render()};
+
+let filling=false;
+async function fill(){
+  if(filling||!navigator.onLine)return;filling=true;
+  try{for(const p of words.filter(w=>w.pending)){
+    const r=await define(p.word);words=read();const e=words.find(x=>x.word===p.word);if(!e||!e.pending)continue;
+    delete e.pending;
+    if(!r)e.defs=[['','No definition found.']];
+    else{const twin=words.find(x=>x!==e&&same(x.word,r.word));
+      if(twin){twin.at=[...twin.at,...e.at].sort((a,b)=>b-a);words=words.filter(x=>x!==e)}
+      else Object.assign(e,r)}
+    store();render();
+  }}catch{}finally{filling=false}
+}
+addEventListener('online',fill);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){words=read();render();fill()}});
+addEventListener('storage',()=>{words=read();render()});
+
+$('exp').onclick=async()=>{
+  const d=new Date(),name='reading-vocab-'+[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-')+'.json';
+  const file=new File([JSON.stringify(words,null,1)],name,{type:'application/json'});
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
+  const a=el('a');a.href=URL.createObjectURL(file);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  const f=$('file').files[0];$('file').value='';if(!f)return;
+  let a;try{a=JSON.parse(await f.text())}catch{}
+  if(!Array.isArray(a)||!a.every(valid)){say('That file is not a Reading Vocab backup.');scrollTo(0,0);return}
+  words=read();
+  for(const e of a){const o=words.find(x=>same(x.word,e.word));if(o){o.at=[...new Set([...o.at,...e.at])].sort((x,y)=>y-x);if(o.pending&&e.defs.length){o.defs=e.defs;o.ipa=e.ipa;delete o.pending}}else words.push(e)}
+  if(store()){say('Backup restored. You have '+words.length+' saved words.');render();scrollTo(0,0);fill()}
+};
+render();fill();
+navigator.storage?.persist?.();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
