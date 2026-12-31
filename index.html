@@ -54,13 +54,20 @@ footer p{margin:4px 0}
 /* the angel and the devil sit back to back with the page between them; the herald flies past when a word is saved */
 .fig{position:fixed;z-index:-1;pointer-events:none;height:auto}
 #angel,#devil{display:none;bottom:0;width:min(430px,(100vw - 720px)*.47)}
-#angel{right:calc(50% + 330px)}#devil{left:calc(50% + 330px)}
+#angel{right:calc(50% + 350px)}#devil{left:calc(50% + 342px)}
+.legion{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+/* the newest word is branded into the page */
+.branded h3{animation:brand 3.4s ease-out}
+@keyframes brand{0%{color:#fff3b0;text-shadow:0 0 3px #ff9d1f,0 -3px 9px #ff5a00,0 -9px 18px #d81500}35%{color:#d5330a;text-shadow:0 0 2px #ffb545,0 -3px 9px #ff6a00,0 -8px 16px #d81500}70%{color:#7a1d08;text-shadow:0 -1px 6px #ff7a1a}}
+@keyframes breathe{50%{transform:translateY(-7px) rotate(-.6deg)}}
+#angel{animation:breathe 5s ease-in-out infinite}#devil{animation:breathe 3.4s ease-in-out infinite}
+.hush #angel,.hush #devil,.hush .branded h3{animation:none}
+@media(prefers-reduced-motion:reduce){#angel,#devil,.branded h3{animation:none}}
 /* the battle breaks out of the frame, over the edge of the page */
 #seraph,#fiend{left:0;top:0;z-index:2}
 @media(min-width:1120px){#angel,#devil{display:block}}
 #herald{width:clamp(200px,24vw,380px);left:0;top:0}
 @media(prefers-color-scheme:dark){.fig{filter:brightness(.82)}}
-@media(prefers-color-scheme:dark){#bg{filter:brightness(.72)}}
 @media(max-width:759px){
   header{box-shadow:-60px 0 var(--bg),60px 0 var(--bg)}
   /* the page is a sheet over the world; below its end the drawing is in full view */
@@ -74,6 +81,7 @@ footer p{margin:4px 0}
   html{background:var(--desk)}
   body::before{opacity:.8;background-position:50% 45%}
   .wrap{max-width:720px;min-height:100vh;padding:0 40px;background:var(--bg);border:solid var(--line);border-width:0 1px;box-shadow:0 0 50px rgba(0,0,0,.45)}
+  .gl .wrap{background:none;border-color:transparent;box-shadow:none} /* background.js draws the burning page */
 }
 </style>
 </head>
