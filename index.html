@@ -145,7 +145,7 @@ function keep(e){
   else words.push({...e,at:[at]});
   const ok=store();if(!ok)words=read();return ok&&{old};
 }
-function done(){$('q').value='';$('own').hidden=true;$('ownText').value='';$('q').blur();render();scrollTo(0,0)}
+function done(){$('q').value='';$('own').hidden=true;$('ownText').value='';$('q').blur();render();scrollTo(0,0);ready()}
 
 $('f').onsubmit=async ev=>{
   ev.preventDefault();const typed=clean($('q').value);if(!typed||$('go').disabled)return;
@@ -160,6 +160,14 @@ $('f').onsubmit=async ev=>{
   }finally{$('go').disabled=false;$('q').readOnly=false}
 };
 $('ownSave').onclick=()=>{const t=$('ownText').value.trim();if(!t){$('ownText').focus();return}if(keep({word:ownWord,ipa:'',defs:[['',t]]})){say('Saved.');done()}};
+// With a keyboard, the search box is always ready: on opening, on coming back, and when typing anywhere on the page.
+function ready(){if(matchMedia('(pointer:fine)').matches&&$('own').hidden)$('q').focus({preventScroll:true})}
+addEventListener('focus',()=>{if(document.activeElement===document.body)ready()});
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA)$/.test(e.target.tagName))return;
+  if(e.key==='Process'||(e.key.length===1&&e.key!==' '))$('q').focus();
+  else if(e.key==='Enter'&&e.target===document.body&&$('q').value){e.preventDefault();$('f').requestSubmit()}
+});
 $('q').oninput=()=>{$('own').hidden=true;say('');render()};
 
 let filling=false;
@@ -263,7 +271,7 @@ $('sync').onclick=async()=>{
   catch(e){if(/closed-by-user|cancelled/.test(e.code))return;console.error('[sync]',e);say(/blocked/.test(e.code)?'The sign-in window was blocked. Allow pop-ups for this page, then try again.':'Could not sign in. Please try again.');scrollTo(0,0)}
 };
 addEventListener('online',resync);
-show();render();fill();load();
+show();render();ready();fill();load();
 navigator.storage?.persist?.();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
 </script>
