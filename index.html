@@ -63,21 +63,26 @@ footer p{margin:4px 0}
 </header>
 <main id="list"></main>
 <footer>
-  <button id="exp" type="button">Save a backup</button><button id="imp" type="button">Restore a backup</button>
+  <p id="syncText">Your words are stored only on this device.</p>
+  <button id="sync" type="button" hidden>Sync with Google</button>
+  <br><button id="exp" type="button">Save a backup</button><button id="imp" type="button">Restore a backup</button>
   <input id="file" type="file" accept=".json,application/json" hidden>
-  <p>Your words are stored only on this device.</p>
   <p>Definitions from Wiktionary (CC BY-SA), via Free Dictionary API and Datamuse.</p>
 </footer>
 </div>
 <script>
 const KEY='readingvocab.v1', $=id=>document.getElementById(id);
 // entry: {word, ipa, defs:[[partOfSpeech, text]], at:[newest ms, ...older], pending?}
-let words=read(), open=new Set(), ownWord='';
+// gone: {lowercase word: +ms deleted | -ms deletion undone}. Lets a deletion reach the other devices.
+const GONE='readingvocab.gone';
+let gone=readGone(), words=read(), open=new Set(), ownWord='';
 function valid(e){return e&&typeof e.word==='string'&&e.word&&Array.isArray(e.at)&&e.at.length&&e.at.every(Number.isFinite)&&Array.isArray(e.defs)&&e.defs.every(d=>Array.isArray(d)&&d.length===2&&d.every(x=>typeof x==='string'))}
 function read(){try{const a=JSON.parse(localStorage.getItem(KEY));return Array.isArray(a)?a.filter(valid):[]}catch{return[]}}
+function readGone(){try{const g=JSON.parse(localStorage.getItem(GONE));return g&&typeof g==='object'&&!Array.isArray(g)?g:{}}catch{return{}}}
+function mark(word,sign){gone=readGone();gone[word.toLowerCase()]=sign*Date.now()}
 function store(){
   words.sort((a,b)=>b.at[0]-a.at[0]);
-  try{localStorage.setItem(KEY,JSON.stringify(words));return true}
+  try{localStorage.setItem(KEY,JSON.stringify(words));localStorage.setItem(GONE,JSON.stringify(gone));schedule();return true}
   catch{say('This device would not save the word. Its storage may be full or turned off.');return false}
 }
 const same=(a,b)=>a.toLowerCase()===b.toLowerCase();
@@ -107,7 +112,7 @@ function render(){
     const acts=el('div','acts');
     if(w.defs.length>2||w.at.length>1){const b=el('button','',isOpen?'Show less':'Show more');b.setAttribute('aria-expanded',isOpen);b.setAttribute('aria-label',b.textContent+' about '+w.word);b.onclick=()=>{isOpen?open.delete(w.word):open.add(w.word);render();[...document.querySelectorAll('[aria-expanded]')].find(x=>x.getAttribute('aria-label').endsWith(' about '+w.word))?.focus()};acts.append(b)}
     const x=el('button','','Delete');x.setAttribute('aria-label','Delete '+w.word);
-    x.onclick=()=>{words=read().filter(e=>e.word!==w.word);if(!store())return;render();say('Deleted “'+w.word+'”.','Undo',()=>{words=read();if(!words.some(e=>same(e.word,w.word)))words.push(w);if(store()){say('');render()}})};
+    x.onclick=()=>{words=read().filter(e=>e.word!==w.word);mark(w.word,1);if(!store())return;render();say('Deleted “'+w.word+'”.','Undo',()=>{words=read();if(!words.some(e=>same(e.word,w.word)))words.push(w);mark(w.word,-1);if(store()){say('');render()}})};
     acts.append(x);a.append(acts);list.append(a);
   }
 }
@@ -164,15 +169,15 @@ async function fill(){
     const r=await define(p.word);words=read();const e=words.find(x=>x.word===p.word);if(!e||!e.pending)continue;
     delete e.pending;
     if(!r)e.defs=[['','No definition found.']];
-    else{const twin=words.find(x=>x!==e&&same(x.word,r.word));
+    else{if(!same(e.word,r.word))mark(e.word,1);const twin=words.find(x=>x!==e&&same(x.word,r.word));
       if(twin){twin.at=[...twin.at,...e.at].sort((a,b)=>b-a);words=words.filter(x=>x!==e)}
       else Object.assign(e,r)}
     store();render();
   }}catch{}finally{filling=false}
 }
 addEventListener('online',fill);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){words=read();render();fill()}});
-addEventListener('storage',()=>{words=read();render()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){words=read();gone=readGone();render();fill();resync()}});
+addEventListener('storage',()=>{words=read();gone=readGone();render()});
 
 $('exp').onclick=async()=>{
   const d=new Date(),name='reading-vocab-'+[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-')+'.json';
@@ -186,10 +191,79 @@ $('file').onchange=async()=>{
   let a;try{a=JSON.parse(await f.text())}catch{}
   if(!Array.isArray(a)||!a.every(valid)){say('That file is not a Reading Vocab backup.');scrollTo(0,0);return}
   words=read();
-  for(const e of a){const o=words.find(x=>same(x.word,e.word));if(o){o.at=[...new Set([...o.at,...e.at])].sort((x,y)=>y-x);if(o.pending&&e.defs.length){o.defs=e.defs;o.ipa=e.ipa;delete o.pending}}else words.push(e)}
+  for(const e of a){if(gone[e.word.toLowerCase()]>0)mark(e.word,-1);const o=words.find(x=>same(x.word,e.word));if(o){o.at=[...new Set([...o.at,...e.at])].sort((x,y)=>y-x);if(o.pending&&e.defs.length){o.defs=e.defs;o.ipa=e.ipa;delete o.pending}}else words.push(e)}
   if(store()){say('Backup restored. You have '+words.length+' saved words.');render();scrollTo(0,0);fill()}
 };
-render();fill();
+
+/* ---- Sync: Google sign-in + Firestore. users/{uid}/vocab/{first letter} holds that letter's words as JSON.
+   These identifiers are public by design; the Firestore rules let only the signed-in owner in. ---- */
+const FB={apiKey:'AIzaSyCV-xj7wypWXEPq7OKbHkGFb2ctHesGRk8',authDomain:'percent-cdb64.firebaseapp.com',projectId:'percent-cdb64',appId:'1:805831096516:web:424d24ff662b4b6c10b191'};
+const CDN='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+let AU,FS,auth,db,user=null,stop=null,state='off',loading=false,timer=0,busy=false,again=false;
+const remote=new Map(); // letter -> canonical JSON last seen in the cloud
+const letter=k=>/^[a-z]/.test(k)?k[0]:'other';
+const plain=e=>({word:e.word,ipa:e.ipa||'',defs:e.defs,at:e.at,...(e.pending?{pending:true}:{})});
+const canon=s=>JSON.stringify({w:s.w.map(plain).sort((a,b)=>a.word.toLowerCase()<b.word.toLowerCase()?-1:1),d:Object.fromEntries(Object.entries(s.d).sort((a,b)=>a[0]<b[0]?-1:1))});
+const parse=t=>{try{const s=JSON.parse(t);return{w:(s.w||[]).filter(valid),d:s.d||{}}}catch{return{w:[],d:{}}}};
+function better(a,b){if(!a.pending!==!b.pending)return a.pending?b:a;if(a.at[0]!==b.at[0])return a.at[0]>b.at[0]?a:b;return JSON.stringify(plain(a))>=JSON.stringify(plain(b))?a:b}
+function merge(A,B){
+  const d={...A.d};for(const[k,t]of Object.entries(B.d))if(!(k in d)||Math.abs(t)>Math.abs(d[k])||(Math.abs(t)===Math.abs(d[k])&&t>d[k]))d[k]=t;
+  const m=new Map();for(const e of [...A.w,...B.w]){const k=e.word.toLowerCase(),o=m.get(k);m.set(k,o?{...plain(better(o,e)),at:[...new Set([...o.at,...e.at])].sort((x,y)=>y-x)}:plain(e))}
+  const w=[];for(const[k,e]of m){const at=d[k]>0?e.at.filter(t=>t>d[k]):e.at;if(at.length)w.push({...e,at})}
+  return{w,d};
+}
+function split(){const s={};const g=k=>s[letter(k)]??={w:[],d:{}};for(const e of words)g(e.word.toLowerCase()).w.push(e);for(const k in gone)g(k).d[k]=gone[k];return s}
+function local(){words=read();gone=readGone();return split()}
+function show(){
+  $('sync').hidden=!auth;
+  $('sync').textContent=state==='off'?'Sync with Google':state==='error'?'Try again':'Stop syncing';
+  $('syncText').textContent=state==='off'?'Your words are stored only on this device. Sign in to see them on your other devices too.':state==='error'?'Syncing is not working right now. Your words are safe on this device.':state==='busy'?'Syncing…':'Synced with your Google account.';
+}
+function fail(e){console.error('[sync]',e);if(user){state='error';show()}}
+function schedule(){if(user){clearTimeout(timer);timer=setTimeout(push,800)}}
+async function push(){
+  if(!user||!stop)return;if(busy){again=true;return}
+  busy=true;const u=user;
+  try{
+    const mine=local();
+    for(const l in mine){
+      if(user!==u)return;if(canon(mine[l])===remote.get(l))continue;
+      state='busy';show();
+      const ref=FS.doc(db,'users',u.uid,'vocab',l);
+      const sent=await FS.runTransaction(db,async tx=>{const s=await tx.get(ref),c=canon(merge(split()[l]||{w:[],d:{}},s.exists()?parse(s.data().data):{w:[],d:{}}));tx.set(ref,{data:c,upd:Date.now()});return c});
+      if(user===u)remote.set(l,sent);
+    }
+    if(user===u){state='on';show()}
+  }catch(e){if(user===u)fail(e)}finally{busy=false;if(again){again=false;schedule()}}
+}
+function take(snap){
+  if(snap.metadata.fromCache)return;
+  local();let all={w:words,d:gone};
+  for(const doc of snap.docs){const t=parse(doc.data().data);remote.set(doc.id,canon(t));all=merge(all,t)}
+  const was=canon({w:words,d:gone});
+  if(canon(all)!==was){words=all.w;gone=all.d;if(!store()){words=read();gone=readGone();return}render();fill()}
+  if(state!=='busy'){state='on';show()}
+  push();
+}
+function start(){stop?.();remote.clear();state='busy';show();const u=user;stop=FS.onSnapshot(FS.collection(db,'users',u.uid,'vocab'),{includeMetadataChanges:true},s=>{if(user===u)take(s)},e=>{if(user===u){stop=null;fail(e)}})}
+function resync(){if(!auth)load();else if(user&&state==='error')start()}
+async function load(){
+  if(auth||loading||!navigator.onLine)return;loading=true;
+  try{
+    const[A,a,f]=await Promise.all(['app','auth','firestore'].map(n=>import(CDN+n+'.js')));AU=a;FS=f;
+    // its own name, so signing out here does not sign out the other apps on this site
+    const app=A.initializeApp(FB,'reading-vocab');db=FS.getFirestore(app);auth=AU.getAuth(app);show();
+    AU.onAuthStateChanged(auth,u=>{stop?.();stop=null;user=u;clearTimeout(timer);remote.clear();if(u)start();else{state='off';show()}});
+  }catch(e){console.error('[sync]',e)}finally{loading=false}
+}
+$('sync').onclick=async()=>{
+  if(state==='error')return start();
+  if(user){await AU.signOut(auth);say('Syncing stopped. Your words are still on this device.');scrollTo(0,0);return}
+  try{await AU.signInWithPopup(auth,new AU.GoogleAuthProvider())}
+  catch(e){if(/closed-by-user|cancelled/.test(e.code))return;console.error('[sync]',e);say(/blocked/.test(e.code)?'The sign-in window was blocked. Allow pop-ups for this page, then try again.':'Could not sign in. Please try again.');scrollTo(0,0)}
+};
+addEventListener('online',resync);
+show();render();fill();load();
 navigator.storage?.persist?.();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
 </script>

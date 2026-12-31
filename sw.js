@@ -1,5 +1,5 @@
 // Network first, cached copy when offline. Bump VERSION on every change.
-const VERSION='readingvocab-1';
+const VERSION='readingvocab-2';
 const FILES=['./','index.html','manifest.json','icon-180.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES)));self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('readingvocab-')&&k!==VERSION).map(k=>caches.delete(k)))).then(()=>clients.claim())));
