@@ -47,18 +47,27 @@ function tick(t){
   if(drifting()||boost)raf=requestAnimationFrame(tick);else last=0;
 }
 const wake=()=>{if(!raf&&ready){last=0;raf=requestAnimationFrame(tick)}};
+const fig=(id,after)=>{const i=new Image();i.id=id;i.className='fig';i.alt='';i.src=id+'.webp';if(after)i.onload=after;return i};
+let herald=null;
+function fly(){ // in from the left, above the angel, behind the page, out at the upper right
+  if(!herald||herald.isConnected)return;
+  const w=innerWidth,h=innerHeight,s=Math.min(380,Math.max(200,w*.24)),p=(x,y,r)=>({transform:`translate(${x}px,${y}px) rotate(${r}deg)`});
+  document.body.append(herald);
+  const a=herald.animate([p(-s,h*.3,-2),p(w*.06,h*.16,-10),p(w*.4,h*.24,3),p(w*.76,h*.1,-8),p(w+20,-s*.4,-18)],{duration:wide.matches?5200:3800,easing:'linear'});
+  a.onfinish=a.oncancel=()=>herald.remove();
+}
 window.BG={
-  surge(){if(!paused&&!still.matches){boost=.3;wake()}},
+  surge(){if(!paused&&!still.matches){boost=.3;wake();fly()}},
   get paused(){return paused},
   toggle(){paused=!paused;boost=0;try{localStorage.setItem('readingvocab.still',paused?'1':'0')}catch{}wake()},
 };
 const im=new Image();im.onload=()=>{
   gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,gl.RED,gl.UNSIGNED_BYTE,im);gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-  ready=true;document.body.prepend(cv);document.documentElement.classList.add('gl');size();wake();
+  ready=true;document.body.prepend(cv,fig('angel'),fig('devil'));herald=fig('herald');document.documentElement.classList.add('gl');size();wake();
   const b=document.getElementById('still'),name=()=>b.textContent=paused?'Play background':'Pause background';
   if(b){b.hidden=false;name();b.onclick=()=>{BG.toggle();name()}}
 };im.src='tile.webp';
 addEventListener('resize',size);addEventListener('scroll',()=>{if(!wide.matches&&drifting())wake()},{passive:true});document.addEventListener('visibilitychange',wake);still.addEventListener('change',wake);
-cv.addEventListener('webglcontextlost',()=>{ready=false;document.documentElement.classList.remove('gl');cv.remove()});
+cv.addEventListener('webglcontextlost',()=>{ready=false;document.documentElement.classList.remove('gl');herald=null;document.querySelectorAll('.fig').forEach(f=>f.remove());cv.remove()});
 })();

@@ -51,12 +51,22 @@ footer button{font-size:15px;margin-right:16px}
 footer p{margin:4px 0}
 #bg{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none}
 .gl body::before{display:none}
+/* the angel and the devil sit back to back with the page between them; the herald flies past when a word is saved */
+.fig{position:fixed;z-index:-1;pointer-events:none;height:auto}
+#angel,#devil{display:none;bottom:0;width:min(330px,(100vw - 720px)*.4)}
+#angel{right:calc(50% + 325px)}#devil{left:calc(50% + 325px)}
+@media(min-width:1120px){#angel,#devil{display:block}}
+#herald{width:clamp(200px,24vw,380px);left:0;top:0}
+@media(prefers-color-scheme:dark){.fig{filter:brightness(.82)}}
 @media(prefers-color-scheme:dark){#bg{filter:brightness(.72)}}
 @media(max-width:759px){
   header{box-shadow:-60px 0 var(--bg),60px 0 var(--bg)}
   /* the page is a sheet over the world; below its end the drawing is in full view */
   .gl .wrap{background:color-mix(in srgb,var(--bg) 91%,transparent);border-bottom:1px solid var(--line)}
   .gl body{padding-bottom:62vh}
+  .gl body{position:relative}
+  #angel,#devil{display:block;position:absolute;width:46%;bottom:env(safe-area-inset-bottom)}
+  #angel{right:49%}#devil{left:49%}
 }
 @media(min-width:760px){
   html{background:var(--desk)}
