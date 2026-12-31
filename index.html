@@ -17,7 +17,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{background:var(--bg)}
-/* background.webp is drawn by tools/background.html. Faint behind the text on phones, full strength beside the page on wide screens. */
+/* background.js draws the living version on #bg; background.webp (tools/background.html) is the still fallback. Faint behind the text on phones, full strength beside the page on wide screens. */
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(background.webp) 76% 60%/cover;opacity:.1}
 @media(prefers-color-scheme:dark){body::before{filter:invert(1)}}
 body{margin:0;color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
@@ -49,11 +49,19 @@ li i{font-family:Georgia,serif;color:var(--soft);margin-right:4px}
 footer{color:var(--soft);font-size:14px;padding:28px 0 calc(env(safe-area-inset-bottom) + 28px)}
 footer button{font-size:15px;margin-right:16px}
 footer p{margin:4px 0}
-@media(max-width:759px){header{box-shadow:-60px 0 var(--bg),60px 0 var(--bg)}}
+#bg{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none}
+.gl body::before{display:none}
+@media(prefers-color-scheme:dark){#bg{filter:brightness(.72)}}
+@media(max-width:759px){
+  header{box-shadow:-60px 0 var(--bg),60px 0 var(--bg)}
+  /* the page is a sheet over the world; below its end the drawing is in full view */
+  .gl .wrap{background:color-mix(in srgb,var(--bg) 91%,transparent);border-bottom:1px solid var(--line)}
+  .gl body{padding-bottom:62vh}
+}
 @media(min-width:760px){
   html{background:var(--desk)}
   body::before{opacity:.8;background-position:50% 45%}
-  .wrap{max-width:720px;min-height:100vh;padding:0 40px;background:var(--bg);border:solid var(--line);border-width:0 1px}
+  .wrap{max-width:720px;min-height:100vh;padding:0 40px;background:var(--bg);border:solid var(--line);border-width:0 1px;box-shadow:0 0 50px rgba(0,0,0,.45)}
 }
 </style>
 </head>
@@ -75,7 +83,7 @@ footer p{margin:4px 0}
 <footer>
   <p id="syncText">Your words are stored only on this device.</p>
   <button id="sync" type="button" hidden>Sync with Google</button>
-  <br><button id="exp" type="button">Save a backup</button><button id="imp" type="button">Restore a backup</button>
+  <br><button id="exp" type="button">Save a backup</button><button id="imp" type="button">Restore a backup</button><button id="still" type="button" hidden>Pause background</button>
   <input id="file" type="file" accept=".json,application/json" hidden>
   <p>Definitions from Wiktionary (CC BY-SA), via Free Dictionary API and Datamuse.</p>
 </footer>
@@ -164,7 +172,7 @@ $('f').onsubmit=async ev=>{
     const r=await define(typed);
     if(!r){ownWord=typed;$('own').hidden=false;say('No definition found for “'+typed+'”. Check the spelling, or save it with your own.');return}
     const s=keep(r);if(!s)return;
-    say(same(r.word,typed)?(s.old?'You looked this up before, on '+short(s.old.at[1])+'.':'Saved.'):'Saved “'+r.word+'”, the closest match for “'+typed+'”.');done();
+    window.BG?.surge();say(same(r.word,typed)?(s.old?'You looked this up before, on '+short(s.old.at[1])+'.':'Saved.'):'Saved “'+r.word+'”, the closest match for “'+typed+'”.');done();
   }catch{
     if(keep({word:typed,ipa:'',defs:[],pending:true})){say('Could not reach the dictionary. The word is saved, and its definition will be added later.');done()}
   }finally{$('go').disabled=false;$('q').readOnly=false}
@@ -282,6 +290,8 @@ $('sync').onclick=async()=>{
 };
 addEventListener('online',resync);
 show();render();ready();fill();load();
+// the drawing starts only after the app is ready for typing
+addEventListener('load',()=>setTimeout(()=>{const s=el('script');s.src='background.js';document.body.append(s)},100));
 navigator.storage?.persist?.();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
 </script>

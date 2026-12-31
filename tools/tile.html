@@ -1,0 +1,79 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Reading Vocab background generator</title><body style="margin:0"><canvas id="c"></canvas><script>
+// Original engraving-style tile that repeats seamlessly in both directions (background.js bends it into whirlpools): isometric ray casting, hatching by tone. Draws to #c, then sets window.done.
+const PU=48*Math.SQRT2,PV=96/Math.sqrt(6),W=2308,H=1332,SC=W/PU,k=1/Math.sqrt(3),q2=Math.SQRT1_2,q6=1/Math.sqrt(6);
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const prims=[];let gid=1;
+const put=(u,v,s)=>[u*q2-v*q6+s*k,-u*q2-v*q6+s*k,2*v*q6+s*k].map(Math.round);
+const G=[[0,1,2],[1,2,0],[2,0,1]];
+function mod(o,g,f){const p=G[g];gid++;
+ const box=(x,y,z,X,Y,Z,opt={})=>{const lo=[0,0,0],hi=[0,0,0];[x,y,z].forEach((a,i)=>lo[p[i]]=a+o[p[i]]);[X,Y,Z].forEach((a,i)=>hi[p[i]]=a+o[p[i]]);
+  const b={lo,hi,g,id:opt.id??gid++,tone:opt.tone||0,end:opt.end?p[0]:-1,pages:opt.pages,cuts:(opt.cuts||[]).map(c=>({a:p[c.a],b:p[c.b],c:p[2],m:c.m+o[p[c.b]],r:c.r,h:c.h+o[p[2]],z:c.z+o[p[2]]}))};prims.push(b);return b};
+ const ball=(x,y,z,r,full)=>{const c=[0,0,0];[x,y,z].forEach((a,i)=>c[p[i]]=a+o[p[i]]);prims.push({ball:1,c,r,up:p[2],lo:c.map(a=>a-r),hi:c.map(a=>a+r),id:gid++,tone:0,cuts:[],full})};
+ f(box,ball,p)}
+const book=(b,x,y,z,X,Y,Z)=>{const t=(Z-z)*.2;b(x,y,z,X,Y,z+t,{tone:.12});b(x+.05,y+.12,z+t,X-.14,Y-.14,Z-t,{pages:1,tone:-.25});b(x,y,Z-t,X,Y,Z,{tone:.03})};
+const stairs=(o,g,n,w=4)=>mod(o,g,b=>{for(let i=0;i<n;i++)book(b,-2*i-2,0,i*1.2,-2*i+.35,w,i*1.2+1.2)});
+const arcade=(o,g,n)=>mod(o,g,b=>{const L=n*4;b(0,0,0,L,1.4,6.5,{cuts:Array.from({length:n},(_,i)=>({a:1,b:0,m:i*4+2,r:1.45,h:3.6,z:0}))});b(-.4,-.4,6.5,L+.4,2,7.1);b(-.4,-.6,-.7,L+.4,3.4,0)});
+const tower=(o,g,fl,dome=true)=>mod(o,g,(b,ball)=>{for(let f=0;f<fl;f++){const z=f*7.6;b(0,0,z,7,7,z+6.8,{cuts:[1.9,5.1].flatMap(m=>[{a:1,b:0,m,r:1.2,h:z+4,z},{a:0,b:1,m,r:1.2,h:z+4,z}])});b(-.5,-.5,z+6.8,7.5,7.5,z+7.6)}if(dome){ball(3.5,3.5,fl*7.6,3.2);b(3.25,3.25,fl*7.6+3,3.75,3.75,fl*7.6+4.6)}});
+const shelf=(o,g,w,rows)=>mod(o,g,b=>{b(0,-.4,0,w,0,rows*3.4+.4,{tone:.25});for(const x of [-.4,w])b(x,-.4,0,x+.4,1.8,rows*3.4+.4);for(let r=0;r<=rows;r++)b(-.4,-.4,r*3.4,w+.4,1.8,r*3.4+.4);
+ for(let r=0;r<rows;r++){let x=.05;while(x<w-.5){const t=.35+rnd()*.5,h=1.9+rnd()*.9;if(rnd()>.12)b(x,0,r*3.4+.4,Math.min(x+t-.05,w),1.2+rnd()*.35,r*3.4+.4+h,{tone:rnd()*.5-.25});x+=t}}});
+const block=(o,x,y,z)=>mod(o,0,b=>b(0,0,-z,x,y,0));
+const tribar=(o,n,q)=>{const a=prims.length;mod(o,0,b=>{const id=gid++,c=(x,y,z,t)=>{const p=b(x*q,y*q,z*q,x*q+q,y*q+q,z*q+q,{id});p.tri=t||1;p.tid=id};
+ for(let i=0;i<=n;i++)c(i,0,0,i===1?3:1);for(let i=1;i<=n;i++)c(n,i,0);for(let i=1;i<=n;i++)c(n,n,i,i===n?2:1)})};
+const S=(u,v,s,f,...a)=>f(put(u,v,s),...a);
+
+// Endless pieces: their length is a whole number of tiles, and the end cap is never drawn, so they never stop.
+const reader=(b,ball,x,y,z)=>{ball(x,y,z+.55,.75,1);ball(x,y,z+1.25,.55,1);ball(x,y,z+1.85,.4,1);ball(x,y,z+2.6,.55,1);b(x+.5,y-.45,z+1.3,x+.75,y+.45,z+2,{tone:-.3})};
+const bridge=(o,g,L)=>mod(o,g,(b,ball)=>{const e={end:1};for(let i=0;i<L/4;i++)b(i*4,0,0,i*4+4,2.6,6,{id:9000+g,end:1,cuts:[{a:1,b:0,m:i*4+2,r:1.4,h:3.4,z:0}]});b(0,-.4,6,L,3.4,6.6,e);b(0,-.4,6.6,L,0,7.3,e);b(0,-.5,-.7,L,3.6,0,e);for(let i=0;i<L/12;i++)reader(b,ball,i*12+3+(i%3)*2,1.7,6.6)});
+const endless=(o,g,n,w)=>mod(o,g,(b,ball)=>{for(let i=0;i<n;i++){book(b,-2*i-2,0,i,-2*i+.35,w,i+1);if(i%8===3)reader(b,ball,-2*i-.9,w*.5,i+1)}});
+const planet=(o,r)=>mod(o,0,(b,ball)=>{ball(0,0,0,r,1);b(-r*1.7,-r*1.7,-.12,r*1.7,r*1.7,.12)});
+S(0,0,0,bridge,0,96);S(8,4,-30,bridge,1,96);S(-20,-8,14,bridge,2,48);S(14,0,-14,endless,0,48,5);
+S(-28,-14,-8,tower,0,2);S(24,-15,-20,tower,1,2);S(-4,-18,-24,tower,2,2);S(26,8,6,tribar,5,2);S(-10,13,-6,tribar,4,2);S(-31,9,-30,shelf,0,9,3);S(6,-15,-40,shelf,1,8,3);S(-27,0,-46,stairs,1,9,4);S(15,16,-44,stairs,2,9,4);S(-14,2,-60,tower,0,3);S(31,-4,-60,arcade,1,5);S(20,6,-70,arcade,2,5);S(2,10,-50,planet,2.6);S(-22,17,-40,planet,1.8);
+
+const Z=new Float32Array(W*H).fill(-1e9),ID=new Int32Array(W*H),N=new Uint8Array(W*H),T=new Float32Array(W*H),K=new Float32Array(W*H);
+const Lt=[.52,.1,.85];
+function cast(P,o,at){ // nearest s and normal; o + s*k on every axis
+ if(P.ball){let B=0,C=-P.r*P.r;for(let i=0;i<3;i++){const d=o[i]-P.c[i];B+=d*k;C+=d*d}const D=B*B-C;if(D<0)return null;const s=-B+Math.sqrt(D);if(!P.full&&o[P.up]+s*k<P.c[P.up])return null;return{s,n:[0,1,2].map(i=>(o[i]+s*k-P.c[i])/P.r),f:4,t:Math.atan2(o[(P.up+1)%3]+s*k-P.c[(P.up+1)%3],o[(P.up+2)%3]+s*k-P.c[(P.up+2)%3])*P.r}}
+ let hi=1e9,lo=-1e9,f=0;for(let i=0;i<3;i++){const h=(P.hi[i]-o[i])/k,l=(P.lo[i]-o[i])/k;if(h<hi){hi=h;f=i}if(l>lo)lo=l}
+ if(hi<=lo)return null;let n=null,t=0;
+ for(let pass=0;pass<4;pass++){let moved=false;for(const c of P.cuts){const ob=o[c.b]-c.m,oc=o[c.c]-c.h;
+   let h1=Math.min((c.r-ob)/k,-oc/k),l1=Math.max((-c.r-ob)/k,(c.z-c.h-oc)/k),floor=(c.z-c.h-oc)/k;let A=1e9,Bm=-1e9;if(h1>l1){A=l1;Bm=h1}
+   const b=(ob+oc)*k,D=b*b-2*k*k*(ob*ob+oc*oc-c.r*c.r);if(D>0){const e=Math.sqrt(D),s0=(-b-e)/(2*k*k),s1=(-b+e)/(2*k*k);A=Math.min(A,Math.max(s0,floor));Bm=Math.max(Bm,s1)}
+   if(A<Bm&&hi<=Bm+1e-6&&hi>A+1e-6){hi=A;moved=true;const pb=ob+hi*k,pc=oc+hi*k;n=[0,0,0];if(pc>0){n[c.b]=-pb/c.r;n[c.c]=-pc/c.r;t=Math.atan2(pc,pb)*c.r}else if(hi<=floor+1e-6){n[c.c]=1;t=pb}else{n[c.b]=1;t=pc}if(hi<=lo)return null}}if(!moved)break}
+ if(n)return{s:hi,n,f:5,t};n=[0,0,0];n[f]=1;return{s:hi,n,f}}
+const O=(x,y)=>{const u=(x-W/2)/SC,v=(H/2-y)/SC;return[u*q2-v*q6,-u*q2-v*q6,2*v*q6]};
+function bounds(P){let a=1e9,b=-1e9,c=1e9,d=-1e9;for(let i=0;i<8;i++){const p=[0,1,2].map(j=>i>>j&1?P.hi[j]:P.lo[j]),u=(p[0]-p[1])*q2,v=(2*p[2]-p[0]-p[1])*q6;a=Math.min(a,u);b=Math.max(b,u);c=Math.min(c,v);d=Math.max(d,v)}return[Math.max(0,Math.floor(W/2+a*SC)),Math.min(W-1,Math.ceil(W/2+b*SC)),Math.max(0,Math.floor(H/2-d*SC)),Math.min(H-1,Math.ceil(H/2-c*SC))]}
+
+const SHIFT=[];for(let i=-3;i<=3;i++)for(let j=-4;j<=4;j++)SHIFT.push([i*48-j*16,-i*48-j*16,j*32]);
+for(const P of prims)if(P.end>=0){const q=prims.filter(z=>z.end===P.end&&z.g===P.g);P.stop=Math.max(...q.map(z=>z.hi[P.end]))}
+const moved=(P,d)=>({...P,lo:P.lo.map((a,i)=>a+d[i]),hi:P.hi.map((a,i)=>a+d[i]),c:P.c&&P.c.map((a,i)=>a+d[i]),d,cuts:P.cuts.map(c=>({...c,m:c.m+d[c.b],h:c.h+d[c.c],z:c.z+d[c.c]}))});
+const all=[];for(const P of prims)for(const d of SHIFT){const Q=moved(P,d),[a,b,c,e]=bounds(Q);if(a<=b&&c<=e)all.push(Q)}
+for(const P of all){const[x0,x1,y0,y1]=bounds(P);for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const o=O(x,y),h=cast(P,o),i=y*W+x;if(!h||h.s<=Z[i])continue;if(h.f===P.end&&o[P.end]+h.s*k>P.hi[P.end]-1e-6&&P.hi[P.end]-P.d[P.end]>=P.stop-.01)continue;
+  if(P.tri===2){const G=prims.find(q=>q.tri===3&&q.tid===P.tid);if(cast(moved(G,P.d),o))continue} // the impossible joint
+  Z[i]=h.s;ID[i]=P.id;const d=Math.max(0,h.n[0]*Lt[0]+h.n[1]*Lt[1]+h.n[2]*Lt[2]);T[i]=.92-.82*d+P.tone;
+  const p=o.map((a,j)=>a+h.s*k-P.d[j]);N[i]=h.f===5||h.f===4?h.f:h.f+(P.pages&&h.f<2?6:0);K[i]=h.f>=4?h.t:P.pages?p[2]+p[0]*0:h.f===2?p[1]:p[2]}}
+// cast shadows, on a half grid
+const occl=prims.flatMap(P=>SHIFT.filter(d=>Math.abs(d[2])<=32&&Math.abs(d[0]-d[1])<=96).map(d=>moved(P,d))).filter(p=>!p.tri&&!p.ball&&!p.pages);
+const SH=new Uint8Array((W/2)*(H/2));
+for(let y=0;y<H;y+=2)for(let x=0;x<W;x+=2){const i=y*W+x;if(Z[i]<-1e8)continue;const o=O(x,y),p=o.map(a=>a+Z[i]*k);
+ for(const P of occl){let a=.06,b=16;for(let j=0;j<3&&a<b;j++){let l=(P.lo[j]-p[j])/Lt[j],h=(P.hi[j]-p[j])/Lt[j];if(l>a)a=l;if(h<b)b=h}if(a>=b)continue;
+  let open=false;for(const c of P.cuts){const m=(a+b)/2,pb=p[c.b]+Lt[c.b]*m-c.m,pc=p[c.c]+Lt[c.c]*m-c.h;if(Math.abs(pb)<c.r&&(pc<0||pb*pb+pc*pc<c.r*c.r)){open=true;break}}
+  if(!open){SH[(y/2)*(W/2)+x/2]=1;break}}}
+const cv=document.getElementById('c');cv.width=W;cv.height=H;const g=cv.getContext('2d'),im=g.createImageData(W,H),D=im.data;
+const line=(c,sp,w)=>{const f=Math.abs(((c/sp)%1+1)%1-.5)*2;return Math.min(1,Math.max(0,(w-f)*sp*SC*.5+.5))};
+const Q=2*Math.PI,wob=(x,y)=>Math.sin(Q*(8*x/W+3*y/H))*.05+Math.sin(Q*(3*x/W-4*y/H))*.05;
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;let ink;
+ if(Z[i]<-1e8)ink=line(y/SC+Math.sin(Q*2*x/W)*.3,PV/150,.8+Math.sin(Q*(x/W+y/H))*.08);
+ else{let t=T[i]+wob(x,y);const sh=SH[(y>>1)*(W/2)+(x>>1)]&&prims.length;if(sh)t+=.3;t+=Math.min(.18,Math.max(0,(-Z[i]-20)*.004));t=Math.min(.97,Math.max(.04,t));
+  const n=N[i],sp=n>=6?.16:.2;ink=line(K[i],sp,t<.12?0:t*.8);if(sh||t>.7){const u=(x-W/2)/SC;ink=Math.max(ink,line(u,PU/400,(t-.45)*.7))}
+  let e=0;for(const[dx,dy]of[[1,0],[0,1],[2,0],[0,2],[-1,0],[0,-1]]){const X=(x+dx+W)%W,Y=(y+dy+H)%H;const j=Y*W+X;if(ID[j]!==ID[i]||N[j]!==N[i])e++}if(e)ink=Math.max(ink,Math.min(1,.45+e*.2))}
+ const c=250-ink*222;D[i*4]=c;D[i*4+1]=c;D[i*4+2]=c;D[i*4+3]=255}
+g.putImageData(im,0,0);
+// open books that become birds
+const BK=[[-1,-.35],[-.45,-.52],[0,-.3],[.45,-.52],[1,-.35],[1,.38],[.45,.2],[0,.42],[-.45,.2],[-1,.38]],BD=[[-1.15,-.62],[-.45,-.5],[-.1,-.12],[.35,-.55],[1.1,-.8],[.5,-.02],[.85,.1],[.2,.24],[-.62,.42],[-.5,.02]];
+const fly=(x,y,s,m,r,dark)=>{g.save();g.translate(x,y);g.rotate(r);g.scale(s,s);const P=BK.map((b,i)=>[b[0]+(BD[i][0]-b[0])*m,b[1]+(BD[i][1]-b[1])*m]);g.beginPath();P.forEach((p,i)=>g[i?'lineTo':'moveTo'](...p));g.closePath();g.fillStyle=dark?'#1c1c1c':'#fafafa';g.fill();g.lineWidth=3.2/s;g.lineJoin='round';g.strokeStyle=dark?'#fafafa':'#1c1c1c';g.stroke();
+ g.clip();g.lineWidth=2/s;g.globalAlpha=1-m*.75;for(let j=1;j<6;j++){const a=j/6;g.beginPath();for(const[t,b]of[[0,9],[1,8],[2,7],[3,6],[4,5]]){const x=P[t][0]+(P[b][0]-P[t][0])*a,y=P[t][1]+(P[b][1]-P[t][1])*a;t?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()}g.globalAlpha=1;g.beginPath();g.moveTo(...P[2]);g.lineTo(...P[7]);g.stroke();g.restore()};
+const every=(x,y,f)=>{for(const a of[-W,0,W])for(const b of[-H,0,H])f(x+a,y+b)};
+for(let i=0;i<260;i++){const x=rnd()*W,y=rnd()*H,r=1+rnd()*2.6;if(Z[(y|0)*W+(x|0)]<-1e8)every(x,y,(X,Y)=>{g.fillStyle='#fafafa';g.beginPath();g.arc(X,Y,r,0,7);g.fill()})}
+for(let r=0;r<2;r++)for(let c=0;c<18;c++){const a=(c+r*.5)/18,m=(1-Math.cos(a*Q))/2;every(a*W,H*(.3+r*.075)+Math.sin(a*Q)*H*.16,(X,Y)=>fly(X,Y,56,m,Math.cos(a*Q)*.35,r===0))}
+window.done=1;
+</script>
